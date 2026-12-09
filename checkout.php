@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/includes/db_connect.php';
+require_once __DIR__ . '/includes/variants.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: shop.php');
@@ -51,24 +52,38 @@ if (!is_array($cart_data) || count($cart_data) === 0) {
     exit;
 }
 
-// Merge duplicate product_ids so split cart lines cannot bypass stock validation
+// Merge duplicate cart lines (same product + color + size) and total the quantity per
+// product so split cart lines cannot bypass stock validation
+$cart_lines        = [];
 $merged_quantities = [];
 foreach ($cart_data as $entry) {
     if (!is_array($entry)) {
         continue;
     }
-    $pid = (int)($entry['product_id'] ?? 0);
-    $qty = (int)($entry['quantity'] ?? 0);
+    $pid   = (int)($entry['product_id'] ?? 0);
+    $qty   = (int)($entry['quantity'] ?? 0);
+    $color = trim((string)($entry['color'] ?? ''));
+    $size  = trim((string)($entry['size'] ?? ''));
     if ($pid <= 0 || $qty <= 0) {
         continue;
     }
+    $line_key = $pid . '|' . $color . '|' . $size;
+    if (!isset($cart_lines[$line_key])) {
+        $cart_lines[$line_key] = [
+            'product_id' => $pid,
+            'color'      => $color,
+            'size'       => $size,
+            'quantity'   => 0,
+        ];
+    }
+    $cart_lines[$line_key]['quantity'] += $qty;
     if (!isset($merged_quantities[$pid])) {
         $merged_quantities[$pid] = 0;
     }
     $merged_quantities[$pid] += $qty;
 }
 
-if (count($merged_quantities) === 0) {
+if (count($cart_lines) === 0) {
     set_flash('error', 'No valid items found in your shopping bag.');
     header('Location: shop.php');
     exit;
@@ -81,10 +96,9 @@ if (!$conn->begin_transaction()) {
 }
 
 try {
-    $validated_items = [];
-    $subtotal = 0.0;
+    $product_rows = [];
 
-    $prodStmt = $conn->prepare("SELECT product_id, name, price, stock FROM products WHERE product_id = ? FOR UPDATE");
+    $prodStmt = $conn->prepare("SELECT product_id, name, price, stock, colors, sizes FROM products WHERE product_id = ? FOR UPDATE");
     if (!$prodStmt) {
         throw new RuntimeException('Failed to prepare product lookup.');
     }
@@ -118,15 +132,36 @@ try {
             exit;
         }
 
-        $unit_price = (float)$prod['price'];
-        $subtotal  += $unit_price * $qty;
-        $validated_items[] = [
-            'product_id' => $pid,
-            'quantity'   => $qty,
-            'price'      => $unit_price,
-        ];
+        $product_rows[$pid] = $prod;
     }
     $prodStmt->close();
+
+    // Validate each line's color / size against what the product actually offers
+    $validated_items = [];
+    $subtotal = 0.0;
+
+    foreach ($cart_lines as $line) {
+        $prod     = $product_rows[$line['product_id']];
+        $color_ok = in_array($line['color'], product_color_options($prod), true);
+        $size_ok  = in_array($line['size'], product_size_options($prod), true);
+
+        if (!$color_ok || !$size_ok) {
+            $conn->rollback();
+            set_flash('error', 'The color or size chosen for "' . $prod['name'] . '" is no longer valid. Please remove it from your bag and add it again.');
+            header('Location: shop.php');
+            exit;
+        }
+
+        $unit_price = (float)$prod['price'];
+        $subtotal  += $unit_price * $line['quantity'];
+        $validated_items[] = [
+            'product_id' => $line['product_id'],
+            'quantity'   => $line['quantity'],
+            'price'      => $unit_price,
+            'color'      => $line['color'],
+            'size'       => $line['size'],
+        ];
+    }
 
     $shipping     = ($subtotal >= 10000.0) ? 0.0 : 350.0;
     $total_amount = $subtotal + $shipping;
@@ -146,7 +181,7 @@ try {
         throw new RuntimeException('Invalid order identifier generated.');
     }
 
-    $itemStmt  = $conn->prepare("INSERT INTO order_items (order_id, product_id, quantity, price) VALUES (?, ?, ?, ?)");
+    $itemStmt  = $conn->prepare("INSERT INTO order_items (order_id, product_id, quantity, price, selected_color, selected_size) VALUES (?, ?, ?, ?, ?, ?)");
     $stockStmt = $conn->prepare("UPDATE products SET stock = stock - ? WHERE product_id = ? AND stock >= ?");
     if (!$itemStmt || !$stockStmt) {
         if ($itemStmt) $itemStmt->close();
@@ -155,7 +190,7 @@ try {
     }
 
     foreach ($validated_items as $vi) {
-        $itemStmt->bind_param('iiid', $order_id, $vi['product_id'], $vi['quantity'], $vi['price']);
+        $itemStmt->bind_param('iiidss', $order_id, $vi['product_id'], $vi['quantity'], $vi['price'], $vi['color'], $vi['size']);
         if (!$itemStmt->execute()) {
             $itemStmt->close();
             $stockStmt->close();

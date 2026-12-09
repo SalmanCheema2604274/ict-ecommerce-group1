@@ -24,29 +24,35 @@ if ($prodRes = $conn->query($prodSql)) {
     $prodRes->free();
 }
 
-
 $user_orders = [];
 if (is_logged_in()) {
     $uid = (int)$_SESSION['user_id'];
     $oStmt = $conn->prepare("SELECT o.order_id, o.order_date, o.total_amount, o.address, o.status,
-                                    GROUP_CONCAT(CONCAT(p.name, ' (x', oi.quantity, ')') SEPARATOR ', ') AS items_list
+                                    GROUP_CONCAT(CONCAT(p.name,
+                                        IF(oi.selected_color <> '' OR oi.selected_size <> '',
+                                           CONCAT(' [', CONCAT_WS(', ', NULLIF(oi.selected_color, ''), IF(oi.selected_size <> '', CONCAT('Size ', oi.selected_size), NULL)), ']'),
+                                           ''),
+                                        ' (x', oi.quantity, ')') SEPARATOR ', ') AS items_list
                              FROM orders o
                              LEFT JOIN order_items oi ON o.order_id = oi.order_id
                              LEFT JOIN products p ON oi.product_id = p.product_id
                              WHERE o.user_id = ?
                              GROUP BY o.order_id
                              ORDER BY o.order_date DESC");
-    $oStmt->bind_param('i', $uid);
-    $oStmt->execute();
-    $uRes = $oStmt->get_result();
-    while ($row = $uRes->fetch_assoc()) {
-        $user_orders[] = $row;
+    // If the query cannot be prepared (e.g. database not migrated yet) show an empty history
+    // instead of crashing the whole shop page.
+    if ($oStmt) {
+        $oStmt->bind_param('i', $uid);
+        if ($oStmt->execute() && ($uRes = $oStmt->get_result())) {
+            while ($row = $uRes->fetch_assoc()) {
+                $user_orders[] = $row;
+            }
+        }
+        $oStmt->close();
     }
-    $oStmt->close();
 }
 
 $order_placed = isset($_GET['order_placed']) && $_GET['order_placed'] === '1';
-
 
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -101,17 +107,17 @@ require_once __DIR__ . '/includes/header.php';
                  data-category="<?= (int)$p['category_id'] ?>"
                  data-price="<?= e($p['price']) ?>"
                  data-featured="<?= (int)$p['featured'] ?>"
-                 data-search="<?= e($p['name'] . ' ' . $p['description'] . ' ' . ($p['category_name'] ?? '')) ?>">
+                 data-search="<?= e($p['name'] . ' ' . $p['description'] . ' ' . ($p['category_name'] ?? '') . ' ' . ($p['colors'] ?? '')) ?>">
           <div>
-            <div class="product-media">
+            <a class="product-media" href="product.php?id=<?= (int)$p['product_id'] ?>" aria-label="View <?= e($p['name']) ?>">
               <img src="<?= e(resolve_image($p['image'])) ?>" alt="<?= e($p['name']) ?>">
               <?php if ((int)$p['featured'] === 1): ?>
                 <span class="badge-featured">Featured</span>
               <?php endif; ?>
-            </div>
+            </a>
             <div class="product-body">
               <p class="product-category"><?= e($p['category_name'] ?? 'Hoodie') ?></p>
-              <h2 class="product-title"><?= e($p['name']) ?></h2>
+              <h2 class="product-title"><a href="product.php?id=<?= (int)$p['product_id'] ?>"><?= e($p['name']) ?></a></h2>
               <p class="product-desc"><?= e($p['description']) ?></p>
             </div>
           </div>
@@ -122,17 +128,10 @@ require_once __DIR__ . '/includes/header.php';
                 <span class="product-price tabular-nums"><?= e(format_pkr((float)$p['price'])) ?></span>
                 <span class="product-stock"><?= (int)$p['stock'] ?> available</span>
               </div>
-              <button type="button"
-                      class="btn btn-primary btn-sm"
-                      data-add-to-cart
-                      data-id="<?= (int)$p['product_id'] ?>"
-                      data-name="<?= e($p['name']) ?>"
-                      data-price="<?= e($p['price']) ?>"
-                      data-image="<?= e(resolve_image($p['image'])) ?>"
-                      data-stock="<?= (int)$p['stock'] ?>"
-                      <?= (int)$p['stock'] <= 0 ? 'disabled' : '' ?>>
-                <?= (int)$p['stock'] > 0 ? 'Add to Cart' : 'Out of Stock' ?>
-              </button>
+              <a href="product.php?id=<?= (int)$p['product_id'] ?>"
+                 class="btn <?= (int)$p['stock'] > 0 ? 'btn-primary' : 'btn-outline' ?> btn-sm">
+                <?= (int)$p['stock'] > 0 ? 'Select Options' : 'Out of Stock' ?>
+              </a>
             </div>
           </div>
         </article>

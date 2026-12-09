@@ -110,13 +110,13 @@ require_once __DIR__ . '/includes/header.php';
       <?php foreach ($featured_products as $p): ?>
         <article class="product-card">
           <div>
-            <div class="product-media">
+            <a class="product-media" href="product.php?id=<?= (int)$p['product_id'] ?>" aria-label="View <?= e($p['name']) ?>">
               <img src="<?= e(resolve_image($p['image'])) ?>" alt="<?= e($p['name']) ?>">
               <span class="badge-featured">Featured</span>
-            </div>
+            </a>
             <div class="product-body">
               <p class="product-category"><?= e($p['category_name'] ?? 'Hoodie') ?></p>
-              <h3 class="product-title"><?= e($p['name']) ?></h3>
+              <h3 class="product-title"><a href="product.php?id=<?= (int)$p['product_id'] ?>"><?= e($p['name']) ?></a></h3>
               <p class="product-desc"><?= e($p['description']) ?></p>
             </div>
           </div>
@@ -126,17 +126,10 @@ require_once __DIR__ . '/includes/header.php';
                 <span class="product-price tabular-nums"><?= e(format_pkr((float)$p['price'])) ?></span>
                 <span class="product-stock"><?= (int)$p['stock'] ?> in stock</span>
               </div>
-              <button type="button"
-                      class="btn btn-primary btn-sm"
-                      data-add-to-cart
-                      data-id="<?= (int)$p['product_id'] ?>"
-                      data-name="<?= e($p['name']) ?>"
-                      data-price="<?= e($p['price']) ?>"
-                      data-image="<?= e(resolve_image($p['image'])) ?>"
-                      data-stock="<?= (int)$p['stock'] ?>"
-                      <?= (int)$p['stock'] <= 0 ? 'disabled' : '' ?>>
-                <?= (int)$p['stock'] > 0 ? 'Add to Cart' : 'Sold Out' ?>
-              </button>
+              <a href="product.php?id=<?= (int)$p['product_id'] ?>"
+                 class="btn <?= (int)$p['stock'] > 0 ? 'btn-primary' : 'btn-outline' ?> btn-sm">
+                <?= (int)$p['stock'] > 0 ? 'Select Options' : 'Sold Out' ?>
+              </a>
             </div>
           </div>
         </article>
