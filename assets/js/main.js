@@ -1,6 +1,7 @@
 (function () {
   'use strict';
-  const CART_KEY = 'karigar_loom_cart_v1';
+  const CART_KEY = 'karigar_loom_cart_v2';
+  const LEGACY_CART_KEY = 'karigar_loom_cart_v1';
 
   const mobileToggle = document.getElementById('mobile-menu-toggle');
   const mobileDrawer = document.getElementById('mobile-drawer');
@@ -41,31 +42,52 @@
     }, 5500);
   }
 
+  function makeVariantKey(pid, color, size) {
+    return `${Number(pid)}::${String(color || 'Standard').trim().toLowerCase()}::${String(size || 'M').trim().toLowerCase()}`;
+  }
+
   function loadCart() {
     try {
-      const parsed = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+      let raw = localStorage.getItem(CART_KEY);
+      if (!raw && localStorage.getItem(LEGACY_CART_KEY)) {
+        raw = localStorage.getItem(LEGACY_CART_KEY);
+        localStorage.removeItem(LEGACY_CART_KEY);
+      }
+      const parsed = JSON.parse(raw || '[]');
       if (!Array.isArray(parsed)) return [];
-      const byId = new Map();
+      const byVariant = new Map();
+      const totalByPid = new Map();
+
       for (const item of parsed) {
         const pid = Number(item?.product_id || 0);
         const qty = Number(item?.quantity || 0);
         if (pid <= 0 || qty <= 0) continue;
         const stock = Number(item?.stock || 99);
-        if (byId.has(pid)) {
-          const existing = byId.get(pid);
-          existing.quantity = Math.min(stock, existing.quantity + qty);
+        const color = String(item?.color || 'Standard').trim() || 'Standard';
+        const size  = String(item?.size || 'M').trim() || 'M';
+        const alreadyForPid = totalByPid.get(pid) || 0;
+        const allowedAdd = Math.max(0, Math.min(qty, stock - alreadyForPid));
+        if (allowedAdd <= 0) continue;
+
+        const vKey = makeVariantKey(pid, color, size);
+        if (byVariant.has(vKey)) {
+          byVariant.get(vKey).quantity += allowedAdd;
         } else {
-          byId.set(pid, {
+          byVariant.set(vKey, {
+            variant_key: vKey,
             product_id: pid,
             name: String(item.name || ''),
+            color: color,
+            size: size,
             price: Number(item.price || 0),
             image: String(item.image || ''),
             stock: stock,
-            quantity: Math.min(stock, qty),
+            quantity: allowedAdd,
           });
         }
+        totalByPid.set(pid, alreadyForPid + allowedAdd);
       }
-      return Array.from(byId.values());
+      return Array.from(byVariant.values());
     } catch {
       return [];
     }
@@ -74,6 +96,10 @@
   function saveCart(cart) {
     localStorage.setItem(CART_KEY, JSON.stringify(cart));
     renderCart();
+  }
+
+  function totalQuantityForProduct(cart, pid) {
+    return cart.reduce((sum, item) => (item.product_id === pid ? sum + item.quantity : sum), 0);
   }
 
   function formatPKR(n) {
@@ -107,14 +133,15 @@
             <img src="${escapeHtml(i.image)}" alt="${escapeHtml(i.name)}" class="cart-item-thumb">
             <div style="flex:1;">
               <strong style="font-size:0.9rem;">${escapeHtml(i.name)}</strong>
+              <div class="cart-item-variant">Color: <strong>${escapeHtml(i.color)}</strong> &middot; Size: <strong>${escapeHtml(i.size)}</strong></div>
               <div class="mono tabular-nums" style="font-size:0.82rem;color:#57554E;">
                 ${formatPKR(i.price)} &times; ${i.quantity} = <strong>${formatPKR(i.price * i.quantity)}</strong>
               </div>
               <div class="qty-controls">
-                <button type="button" class="qty-btn" data-qty-dec="${i.product_id}" aria-label="Decrease">&minus;</button>
+                <button type="button" class="qty-btn" data-qty-dec="${escapeHtml(i.variant_key)}" aria-label="Decrease">&minus;</button>
                 <span class="mono tabular-nums" style="min-width:1.4rem;text-align:center;">${i.quantity}</span>
-                <button type="button" class="qty-btn" data-qty-inc="${i.product_id}" aria-label="Increase">+</button>
-                <button type="button" class="btn btn-outline btn-sm" style="margin-left:0.45rem;padding:0.2rem 0.55rem;" data-remove-item="${i.product_id}">Remove</button>
+                <button type="button" class="qty-btn" data-qty-inc="${escapeHtml(i.variant_key)}" aria-label="Increase">+</button>
+                <button type="button" class="btn btn-outline btn-sm" style="margin-left:0.45rem;padding:0.2rem 0.55rem;" data-remove-item="${escapeHtml(i.variant_key)}">Remove</button>
               </div>
             </div>
           </div>`).join('');
@@ -134,7 +161,7 @@
     if (checkoutSummary) {
       checkoutSummary.innerHTML = cart.length === 0
         ? '<p class="muted-text">Add at least one hoodie to your bag before placing an order.</p>'
-        : cart.map((i) => `<div class="summary-row"><span>${escapeHtml(i.name)} &times; ${i.quantity}</span><strong class="mono tabular-nums">${formatPKR(i.price * i.quantity)}</strong></div>`).join('');
+        : cart.map((i) => `<div class="summary-row"><span>${escapeHtml(i.name)} <span class="cart-item-variant">(${escapeHtml(i.color)}, Size ${escapeHtml(i.size)})</span> &times; ${i.quantity}</span><strong class="mono tabular-nums">${formatPKR(i.price * i.quantity)}</strong></div>`).join('');
     }
   }
 
@@ -160,28 +187,143 @@
     closeDrawer();
   });
 
+  // Product detail page quantity stepper
+  const productDetailEl = document.getElementById('product-detail');
+  if (productDetailEl) {
+    const maxStock = Math.max(1, Number(productDetailEl.getAttribute('data-stock') || 1));
+    const qtyDisplay = document.getElementById('pd-qty');
+    const addBtn = productDetailEl.querySelector('[data-add-to-cart]');
+    let selectedQty = 1;
+
+    const syncQty = (nextQty) => {
+      selectedQty = Math.min(maxStock, Math.max(1, nextQty));
+      if (qtyDisplay) qtyDisplay.textContent = String(selectedQty);
+      if (addBtn) addBtn.setAttribute('data-qty', String(selectedQty));
+    };
+
+    document.getElementById('pd-qty-dec')?.addEventListener('click', () => syncQty(selectedQty - 1));
+    document.getElementById('pd-qty-inc')?.addEventListener('click', () => syncQty(selectedQty + 1));
+  }
+
+  // Cross-fade the product photo when a different color is picked
+  function swapProductPhoto(imgEl, src) {
+    if (!imgEl) return;
+    imgEl.dataset.pendingSrc = src;                       // the latest pick always wins
+    if (imgEl.getAttribute('src') === src) {
+      imgEl.classList.remove('is-swapping');
+      return;
+    }
+    const loader = new Image();
+    loader.onload = () => {
+      if (imgEl.dataset.pendingSrc !== src) return;
+      imgEl.classList.add('is-swapping');
+      window.setTimeout(() => {
+        if (imgEl.dataset.pendingSrc !== src) return;
+        imgEl.setAttribute('src', src);
+        imgEl.classList.remove('is-swapping');
+      }, 140);
+    };
+    loader.onerror = () => { /* keep showing the current photo if this one cannot load */ };
+    loader.src = src;
+  }
+
+  // Warm the browser cache so the first color switch is instant
+  const detailRoot = document.querySelector('[data-product-detail]');
+  if (detailRoot) {
+    try {
+      Object.values(JSON.parse(detailRoot.getAttribute('data-color-images') || '{}')).forEach((src) => {
+        const pre = new Image();
+        pre.src = src;
+      });
+    } catch { /* ignore malformed data */ }
+  }
+
   document.addEventListener('click', (e) => {
+    // Handle Color selection pill click on product detail or product cards
+    const colorBtn = e.target.closest('[data-select-color]');
+    if (colorBtn) {
+      const container = colorBtn.closest('[data-product-detail], [data-product-card]');
+      const chosenColor = colorBtn.getAttribute('data-select-color') || 'Standard';
+      if (container) {
+        container.querySelectorAll('[data-select-color]').forEach((b) => {
+          const active = b === colorBtn;
+          b.classList.toggle('is-selected', active);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        const label = container.querySelector('[data-selected-color-label]');
+        if (label) label.textContent = chosenColor;
+        const addBtn = container.querySelector('[data-add-to-cart]');
+        if (addBtn) addBtn.setAttribute('data-selected-color', chosenColor);
+
+        // Show the photo for this color (product page only) and use it for the bag thumbnail
+        if (container.hasAttribute('data-product-detail')) {
+          let photos = {};
+          try { photos = JSON.parse(container.getAttribute('data-color-images') || '{}'); } catch { photos = {}; }
+          const photoEl = container.querySelector('[data-product-image]');
+          const nextSrc = photos[chosenColor];
+          if (photoEl && nextSrc) {
+            swapProductPhoto(photoEl, nextSrc);
+            photoEl.setAttribute('alt', (photoEl.getAttribute('data-base-alt') || '') + ' \u2014 ' + chosenColor);
+            if (addBtn) addBtn.setAttribute('data-image', nextSrc);
+          }
+        }
+      }
+      return;
+    }
+
+    // Handle Size selection pill click on product detail or product cards
+    const sizeBtn = e.target.closest('[data-select-size]');
+    if (sizeBtn) {
+      const container = sizeBtn.closest('[data-product-detail], [data-product-card]');
+      const chosenSize = sizeBtn.getAttribute('data-select-size') || 'M';
+      if (container) {
+        container.querySelectorAll('[data-select-size]').forEach((b) => {
+          const active = b === sizeBtn;
+          b.classList.toggle('is-selected', active);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        const label = container.querySelector('[data-selected-size-label]');
+        if (label) label.textContent = chosenSize;
+        const addBtn = container.querySelector('[data-add-to-cart]');
+        if (addBtn) addBtn.setAttribute('data-selected-size', chosenSize);
+      }
+      return;
+    }
+
+    // Handle Add to Cart / Add to Bag with selected color, size & quantity
     const addBtn = e.target.closest('[data-add-to-cart]');
     if (addBtn) {
       const cart = loadCart();
       const pid = Number(addBtn.getAttribute('data-id'));
       const stock = Number(addBtn.getAttribute('data-stock') || 99);
-      const existing = cart.find((c) => c.product_id === pid);
+      const color = (addBtn.getAttribute('data-selected-color') || 'Standard').trim();
+      const size  = (addBtn.getAttribute('data-selected-size') || 'M').trim();
+      const qtyToAdd = Math.max(1, Number(addBtn.getAttribute('data-qty') || 1));
+      const vKey  = makeVariantKey(pid, color, size);
+      const totalForPid = totalQuantityForProduct(cart, pid);
+
+      if (totalForPid + qtyToAdd > stock) {
+        const remaining = Math.max(0, stock - totalForPid);
+        alert(remaining === 0
+          ? 'Maximum available stock (' + stock + ') reached for this hoodie.'
+          : 'Only ' + remaining + ' more available for this hoodie.');
+        return;
+      }
+
+      const existing = cart.find((c) => c.variant_key === vKey);
       if (existing) {
-        if (existing.quantity < stock) {
-          existing.quantity += 1;
-        } else {
-          alert('Maximum available stock (' + stock + ') reached.');
-          return;
-        }
+        existing.quantity += qtyToAdd;
       } else {
         cart.push({
+          variant_key: vKey,
           product_id: pid,
           name: addBtn.getAttribute('data-name'),
+          color: color,
+          size: size,
           price: Number(addBtn.getAttribute('data-price')),
           image: addBtn.getAttribute('data-image'),
           stock: stock,
-          quantity: 1,
+          quantity: qtyToAdd,
         });
       }
       saveCart(cart);
@@ -191,9 +333,9 @@
 
     const dec = e.target.closest('[data-qty-dec]');
     if (dec) {
-      const pid = Number(dec.getAttribute('data-qty-dec'));
+      const vKey = dec.getAttribute('data-qty-dec');
       const cart = loadCart();
-      const idx = cart.findIndex((c) => c.product_id === pid);
+      const idx = cart.findIndex((c) => c.variant_key === vKey);
       if (idx !== -1) {
         cart[idx].quantity -= 1;
         if (cart[idx].quantity <= 0) cart.splice(idx, 1);
@@ -204,25 +346,31 @@
 
     const inc = e.target.closest('[data-qty-inc]');
     if (inc) {
-      const pid = Number(inc.getAttribute('data-qty-inc'));
+      const vKey = inc.getAttribute('data-qty-inc');
       const cart = loadCart();
-      const item = cart.find((c) => c.product_id === pid);
-      if (item && item.quantity < item.stock) {
-        item.quantity += 1;
-        saveCart(cart);
+      const item = cart.find((c) => c.variant_key === vKey);
+      if (item) {
+        const totalForPid = totalQuantityForProduct(cart, item.product_id);
+        if (totalForPid < item.stock) {
+          item.quantity += 1;
+          saveCart(cart);
+        } else {
+          alert('Maximum available stock (' + item.stock + ') reached for this hoodie.');
+        }
       }
       return;
     }
 
     const rem = e.target.closest('[data-remove-item]');
     if (rem) {
-      const pid = Number(rem.getAttribute('data-remove-item'));
-      saveCart(loadCart().filter((c) => c.product_id !== pid));
+      const vKey = rem.getAttribute('data-remove-item');
+      saveCart(loadCart().filter((c) => c.variant_key !== vKey));
     }
   });
 
   if (window.CLEAR_KARIGAR_CART === true) {
     localStorage.removeItem(CART_KEY);
+    localStorage.removeItem(LEGACY_CART_KEY);
   }
   renderCart();
 
