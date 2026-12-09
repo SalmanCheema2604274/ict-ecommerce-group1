@@ -40,6 +40,3 @@ Five-page full-stack e-commerce web application built with **HTML5, CSS3, Vanill
 - **Customer Account 1:** `ayesha@example.com` / Password: `password`
 - **Customer Account 2:** `hamza@example.com` / Password: `password`
 
-## Screenshots
-
-*(Add screenshots of Home, About Us, Shop & Cart, Editorial Lookbook Blog, Contact Us, and Admin Console here before final GCR submission.)*
