@@ -45,6 +45,8 @@ CREATE TABLE products (
   image VARCHAR(255) NOT NULL,
   category_id INT NOT NULL,
   featured TINYINT(1) NOT NULL DEFAULT 0,
+  colors VARCHAR(255) NOT NULL DEFAULT '',
+  sizes VARCHAR(100) NOT NULL DEFAULT 'S,M,L,XL',
   CONSTRAINT fk_products_category
     FOREIGN KEY (category_id) REFERENCES categories(category_id)
     ON DELETE RESTRICT ON UPDATE CASCADE
@@ -70,6 +72,8 @@ CREATE TABLE order_items (
   product_id INT NOT NULL,
   quantity INT NOT NULL,
   price DECIMAL(10, 2) NOT NULL,
+  selected_color VARCHAR(40) NOT NULL DEFAULT '',
+  selected_size VARCHAR(10) NOT NULL DEFAULT '',
   CONSTRAINT fk_order_items_order
     FOREIGN KEY (order_id) REFERENCES orders(order_id)
     ON DELETE CASCADE ON UPDATE CASCADE,
@@ -112,19 +116,19 @@ INSERT INTO users (user_id, name, email, password, phone, address, role, created
   (3, 'Hamza Farooq', 'hamza@example.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', '+92 333 5550188', 'Hostel Block B, Air University E-9, Islamabad', 'customer', '2026-10-12 11:45:00');
 
 -- Seed Products (12 products across 4 categories, 4 featured)
-INSERT INTO products (product_id, name, description, price, stock, image, category_id, featured) VALUES
-  (1, 'Indigo 500gsm Flatlock Hoodie', 'Boxy heavyweight organic cotton pullover dyed in natural vat indigo with contrast flatlock seam stitching.', 6400.00, 18, 'assets/images/hoodie-indigo.jpg', 1, 1),
-  (2, 'Chalk Botanical Chain-Stitch Hoodie', 'Warm unbleached chalk fleece finished with dense indigo botanical chain-stitch embroidery on the chest.', 7200.00, 14, 'assets/images/hoodie-chalk.jpg', 2, 1),
-  (3, 'Washed Slate Boxy Drop-Shoulder Hoodie', 'Oversized 480gsm French terry pullover enzyme-washed for a sun-faded charcoal patina and thick ribbed cuffs.', 5900.00, 20, 'assets/images/hoodie-slate.jpg', 3, 1),
-  (4, 'Midnight Canvas-Pocket Zip Hoodie', 'Structured dark indigo full-zip utility hoodie featuring brushed gunmetal two-way hardware and reinforced canvas pockets.', 7800.00, 12, 'assets/images/hoodie-zip.jpg', 4, 1),
-  (5, 'Raw Ecru Loopback Pullover', 'Undyed 520gsm loopback cotton fleece milled in small batches with double-lined storm hood.', 5600.00, 22, 'assets/images/ecru-loopback.jpg', 1, 0),
-  (6, 'Basalt Brushed Raglan Hoodie', 'Combed cotton raglan hoodie brushed internally for winter warmth around Margalla foothills.', 5800.00, 16, 'assets/images/basalt-raglan.jpg', 1, 0),
-  (7, 'Swat Crest Embroidered Fleece', 'Deep charcoal fleece pullover detailed with geometric highland wool-thread embroidery along the sleeve.', 6900.00, 11, 'assets/images/swat-crest.jpg', 2, 0),
-  (8, 'Kashi Studio Capsule Edition Hoodie', 'Heavy cotton fleece from our studio capsule dyed in small-batch mineral chalk, slate, and vat indigo tones.', 7100.00, 15, 'assets/images/hero-hoodie.jpg', 2, 0),
-  (9, 'Mineral Sage Sun-Faded Hoodie', 'Relaxed dropped-shoulder silhouette garment-dyed in muted alpine sage with soft vintage handfeel.', 6100.00, 19, 'assets/images/sage-oversized.jpg', 3, 0),
-  (10, 'Terracotta Clay Pigment Hoodie', 'Pigment-dyed heavyweight cotton fleece in warm baked terracotta with zero-twist kangaroo pocket.', 6200.00, 13, 'assets/images/terracotta-pigment.jpg', 3, 0),
-  (11, 'Atelier Stitched Fleece Pullover', 'Workshop-finished deep indigo fleece featuring chain-stitch back lettering and brushed interior loopback.', 7400.00, 10, 'assets/images/atelier-craft.jpg', 4, 0),
-  (12, 'Studio Cargo-Sleeve Anorak Hoodie', 'Half-zip technical cotton fleece anorak with snap-flap chest pocket and adjustable hem drawcord.', 8100.00, 9, 'assets/images/cargo-anorak.jpg', 4, 0);
+INSERT INTO products (product_id, name, description, price, stock, image, category_id, featured, colors, sizes) VALUES
+  (1, 'Indigo 500gsm Flatlock Hoodie', 'Boxy heavyweight organic cotton pullover dyed in natural vat indigo with contrast flatlock seam stitching.', 6400.00, 18, 'assets/images/hoodie-indigo.jpg', 1, 1, 'Indigo,Midnight,Ecru', 'S,M,L,XL,XXL'),
+  (2, 'Chalk Botanical Chain-Stitch Hoodie', 'Warm unbleached chalk fleece finished with dense indigo botanical chain-stitch embroidery on the chest.', 7200.00, 14, 'assets/images/hoodie-chalk.jpg', 2, 1, 'Chalk,Ecru', 'S,M,L,XL'),
+  (3, 'Washed Slate Boxy Drop-Shoulder Hoodie', 'Oversized 480gsm French terry pullover enzyme-washed for a sun-faded charcoal patina and thick ribbed cuffs.', 5900.00, 20, 'assets/images/hoodie-slate.jpg', 3, 1, 'Slate,Charcoal', 'S,M,L,XL,XXL'),
+  (4, 'Midnight Canvas-Pocket Zip Hoodie', 'Structured dark indigo full-zip utility hoodie featuring brushed gunmetal two-way hardware and reinforced canvas pockets.', 7800.00, 12, 'assets/images/hoodie-zip.jpg', 4, 1, 'Midnight,Charcoal', 'S,M,L,XL'),
+  (5, 'Raw Ecru Loopback Pullover', 'Undyed 520gsm loopback cotton fleece milled in small batches with double-lined storm hood.', 5600.00, 22, 'assets/images/ecru-loopback.jpg', 1, 0, 'Ecru,Chalk', 'S,M,L,XL,XXL'),
+  (6, 'Basalt Brushed Raglan Hoodie', 'Combed cotton raglan hoodie brushed internally for winter warmth around Margalla foothills.', 5800.00, 16, 'assets/images/basalt-raglan.jpg', 1, 0, 'Basalt,Indigo', 'S,M,L,XL'),
+  (7, 'Swat Crest Embroidered Fleece', 'Deep charcoal fleece pullover detailed with geometric highland wool-thread embroidery along the sleeve.', 6900.00, 11, 'assets/images/swat-crest.jpg', 2, 0, 'Indigo,Charcoal', 'S,M,L,XL'),
+  (8, 'Kashi Studio Capsule Edition Hoodie', 'Heavy cotton fleece from our studio capsule dyed in small-batch mineral chalk, slate, and vat indigo tones.', 7100.00, 15, 'assets/images/hero-hoodie.jpg', 2, 0, 'Chalk,Slate,Indigo', 'S,M,L,XL'),
+  (9, 'Mineral Sage Sun-Faded Hoodie', 'Relaxed dropped-shoulder silhouette garment-dyed in muted alpine sage with soft vintage handfeel.', 6100.00, 19, 'assets/images/sage-oversized.jpg', 3, 0, 'Sage,Sand', 'S,M,L,XL'),
+  (10, 'Terracotta Clay Pigment Hoodie', 'Pigment-dyed heavyweight cotton fleece in warm baked terracotta with zero-twist kangaroo pocket.', 6200.00, 13, 'assets/images/terracotta-pigment.jpg', 3, 0, 'Terracotta,Sand', 'S,M,L,XL'),
+  (11, 'Atelier Stitched Fleece Pullover', 'Workshop-finished deep indigo fleece featuring chain-stitch back lettering and brushed interior loopback.', 7400.00, 10, 'assets/images/atelier-craft.jpg', 4, 0, 'Indigo,Charcoal', 'S,M,L,XL'),
+  (12, 'Studio Cargo-Sleeve Anorak Hoodie', 'Half-zip technical cotton fleece anorak with snap-flap chest pocket and adjustable hem drawcord.', 8100.00, 9, 'assets/images/cargo-anorak.jpg', 4, 0, 'Navy,Sand,Charcoal', 'S,M,L,XL');
 
 -- Seed Posts (6 Lookbook Blog stories)
 INSERT INTO posts (post_id, title, description, image, post_date) VALUES
@@ -140,10 +144,10 @@ INSERT INTO orders (order_id, user_id, order_date, total_amount, address, status
   (1, 2, '2026-11-26 15:30:00', 13600.00, 'House 28, Street 19, F-8/2, Islamabad', 'Delivered'),
   (2, 3, '2026-12-01 18:10:00', 6250.00, 'Hostel Block B, Air University E-9, Islamabad', 'Processing');
 
-INSERT INTO order_items (item_id, order_id, product_id, quantity, price) VALUES
-  (1, 1, 1, 1, 6400.00),
-  (2, 1, 2, 1, 7200.00),
-  (3, 2, 3, 1, 5900.00);
+INSERT INTO order_items (item_id, order_id, product_id, quantity, price, selected_color, selected_size) VALUES
+  (1, 1, 1, 1, 6400.00, 'Indigo', 'M'),
+  (2, 1, 2, 1, 7200.00, 'Chalk', 'L'),
+  (3, 2, 3, 1, 5900.00, 'Slate', 'M');
 
 INSERT INTO messages (message_id, name, email, phone, subject, message, sent_at) VALUES
   (1, 'Tariq Mahmood', 'tariq.m@example.com', '+92 301 4429100', 'Bulk Society Hoodie Inquiry', 'Assalam-o-Alaikum, we would like to order 25 custom chain-stitch hoodies for the Cyber Security Society winter event at Air University E-9.', '2026-11-28 11:20:00'),
